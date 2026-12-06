@@ -1,0 +1,31 @@
+return {
+	Loadout = { "Rifle", "Pistol" },
+	Definitions = {
+		Rifle = {
+			Name = "Rifle Neon",
+			Damage = 23,
+			FireInterval = 0.13,
+			Magazine = 30,
+			ReloadTime = 1.75,
+			Range = 340,
+			Spread = 1.25,
+			HeadshotMultiplier = 1.6,
+			Automatic = true,
+			Color = Color3.fromRGB(80, 242, 222),
+			Size = Vector3.new(0.45, 0.65, 2.55),
+		},
+		Pistol = {
+			Name = "Pistola Pulse",
+			Damage = 34,
+			FireInterval = 0.33,
+			Magazine = 12,
+			ReloadTime = 1.2,
+			Range = 220,
+			Spread = 0.65,
+			HeadshotMultiplier = 1.8,
+			Automatic = false,
+			Color = Color3.fromRGB(255, 168, 87),
+			Size = Vector3.new(0.4, 0.55, 1.3),
+		},
+	},
+}
