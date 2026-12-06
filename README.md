@@ -1,6 +1,6 @@
 # Arena Neon
 
-Jogo de tiro multiplayer para Roblox, escrito em Luau. O modo é todos contra todos: a rodada dura até **5 minutos** ou até alguém chegar a **20 eliminações**. No fim do tempo, vence quem tiver mais eliminações; se houver empate, não há vencedor. Após um intervalo de 12 segundos, o placar é zerado. Ao morrer, você retorna em 3 segundos com as duas armas recarregadas e 2 segundos de proteção.
+Jogo de tiro multiplayer para Roblox, escrito em Luau. O modo é todos contra todos: a rodada dura até **5 minutos** ou até alguém chegar a **20 eliminações**. No fim do tempo, vence quem tiver mais eliminações; se houver empate, não há vencedor. O pódio mostra os três primeiros no intervalo de 12 segundos. Depois, o placar da rodada é zerado, mas as eliminações e mortes totais são mantidas com DataStore. Ao morrer, você retorna em 3 segundos com as quatro armas carregadas e 2 segundos de proteção.
 
 ## Como abrir no Roblox Studio
 
@@ -12,28 +12,43 @@ Instale o [Roblox Studio](https://create.roblox.com/) e o [Rojo 7](https://rojo.
 
 Use **Play** para conferir mapa, controles e HUD sozinho. Para jogar contra outro avatar no Studio, abra a aba **Test**, selecione **Servidor e clientes** com dois jogadores e inicie a sessão. O projeto não inclui bots.
 
+## Como publicar
+
+**Pelo Studio:** abra o arquivo `shooter.rbxlx` e escolha **File → Publish to Roblox** para criar sua experiência, ou **Publish to Roblox As…** para escolher um place existente. Depois, ajuste o acesso público no Creator Dashboard se quiser que outras pessoas joguem. Publicar uma versão não altera a visibilidade da experiência.
+
+**Pelo GitHub Actions:**
+
+1. Crie ou publique a experiência uma primeira vez no Studio. No Creator Dashboard, localize o **Universe ID** (da experiência) e o **Place ID** (do mapa a ser atualizado).
+2. No Roblox Open Cloud, crie uma chave com a permissão de publicar versões de places (`universe-places:write`), limitada a essa experiência.
+3. No repositório GitHub, use **Settings → Secrets and variables → Actions**. Salve a chave no secret **`ROBLOX_API_KEY`** e configure **`ROBLOX_UNIVERSE_ID`** e **`ROBLOX_PLACE_ID`** como variáveis ou secrets. Nunca coloque a chave, senha ou código de autenticação no código ou em mensagens.
+4. O workflow **Publicar Arena Neon no Roblox** publica em pushes na `main`; também pode ser executado manualmente em **Actions** selecionando a `main`. Sem a chave configurada, a publicação é ignorada sem falhar. Pull requests executam build e linters, sem publicar.
+
 ## Controles (teclado e mouse)
 
 | Entrada | Ação |
 | --- | --- |
 | WASD / Espaço | Andar / pular |
-| 1 / 2 | Selecionar uma das armas no inventário |
+| 1 / 2 / 3 / 4 | Selecionar rifle, pistola, escopeta ou sniper |
 | Clique esquerdo | Atirar (segure para disparo contínuo com o rifle) |
 | R | Recarregar a arma equipada |
 | V | Alternar entre primeira e terceira pessoa |
-| Segurar botão direito e mover o mouse | Girar a câmera em terceira pessoa; a mira segue o cursor |
+| Segurar botão direito | Ativar o zoom com a sniper; em terceira pessoa, o botão direito também gira a câmera |
 | Tab | Mostrar ou ocultar o placar padrão do Roblox |
 
-O rifle e a pistola têm dano, alcance, dispersão, carregador e cadência diferentes. Acertos na cabeça causam mais dano. A munição não tem reserva limitada: recarregar sempre enche o carregador. Durante o intervalo, você pode se movimentar e recarregar, mas não atirar.
+No celular, use os botões **TIRO**, **RECARGA**, **ARMA** e **ZOOM**. **ARMA** alterna pelas quatro opções; segure **ZOOM** com a sniper equipada.
+
+A escopeta lança oito projéteis por disparo; a sniper causa mais dano e tem baixa cadência. Acertos na cabeça causam mais dano. Acerte um jogador para ver o dano aplicado, e fique de olho na seta vermelha que indica a origem do dano recebido. Eliminações sem morrer exibem a sequência no feed. Suba pelas rampas para acessar as plataformas; colete kits verdes para recuperar até 40 pontos de vida e kits laranja para completar a munição da arma equipada. Ambos reaparecem após 18 segundos. A munição não tem reserva limitada: recarregar também enche o carregador. Durante o intervalo, você pode se movimentar e recarregar, mas não atirar nem coletar kits.
 
 ## Estrutura
 
 - `src/shared/Weapons.luau`: definições das armas e ordem do inventário.
-- `src/server/`: mapa, rodadas, respawn e combate. O servidor controla a munição e a cadência, verifica qual arma está equipada e refaz o raycast a partir da cabeça do personagem antes de aplicar dano.
-- `src/client/Play.client.luau`: controles, raycast da câmera para a mira e efeitos dos tiros confirmados pelo servidor.
-- `src/gui/Hud.luau`: cronômetro, vida, carregador, mira, hitmarker e feed de eliminações.
+- `src/server/`: mapa, rodadas, respawn, combate e DataStore. O servidor controla a munição e a cadência, valida a coleta por distância, verifica qual arma está equipada e refaz os raycasts a partir da cabeça do personagem antes de aplicar dano.
+- `src/client/`: controles, raycast da câmera para a mira, clarão, rastros, impactos e sons de tiros confirmados pelo servidor.
+- `src/gui/Hud.luau`: cronômetro, vida, carregador, mira, pódio, indicador direcional, números de dano e feed.
 
-Para adicionar uma arma, copie a configuração de `Rifle` ou `Pistol` dentro de `Definitions`, dê um identificador único e inclua-o em `Loadout`. O servidor criará a `Tool` correspondente a cada respawn. `FireInterval` e `ReloadTime` são em segundos, `Range` em studs e `Spread` em graus. `Automatic` define se segurar o clique repete o disparo; `Color` e `Size` definem a aparência da arma.
+Para adicionar uma arma, copie uma configuração em `Definitions`, dê um identificador único e inclua-o em `Loadout`. O servidor criará a `Tool` correspondente a cada respawn. `FireInterval` e `ReloadTime` são em segundos, `Range` em studs, `Spread` em graus, e `ScopeFov` ativa o zoom. `Pellets` permite mais de um projétil por disparo. `Automatic` define se segurar o clique repete o disparo; `Color` e `Size` definem a aparência. Os IDs de áudio estão em `Audio`; você pode informar `ShotSound` na definição de uma arma para sobrescrever o som padrão. Para usar `rbxassetid://…`, confirme que a experiência tem acesso ao asset.
+
+O DataStore é opcional para testar. Sem acesso a APIs no Studio, os totais funcionam durante a sessão, mas não são gravados. Para verificar persistência, use uma experiência de teste publicada com **Game Settings → Security → Enable Studio Access to API Services**. Não habilite isso em uma cópia que aponta para seus dados de produção.
 
 ## Verificação
 
@@ -47,7 +62,7 @@ stylua --check src
 
 No teste do Studio com dois clientes:
 
-1. Confirme o intervalo inicial e a contagem regressiva. Equipe cada arma, alterne a câmera com **V** e recarregue com **R** após gastar munição.
-2. Atire em um jogador atrás de uma cobertura: a parede deve deter o tiro. Em área aberta, o acerto deve tirar vida e mostrar o hitmarker no atirador; o acerto na cabeça deve causar mais dano que no corpo.
-3. Elimine o outro jogador: confirme o feed, **Kills** e **Deaths**, respawn com o inventário completo e a proteção temporária do jogador que voltou.
-4. Encerre uma rodada por tempo ou por 20 eliminações. Confira o resultado no HUD, o bloqueio de disparos no intervalo e o placar zerado no início da próxima rodada.
+1. Equipe as quatro armas e confira zoom, recarga, clarão, sons, rastros e impactos. Na emulação de celular, teste os quatro botões e o pulo padrão.
+2. Atire em um jogador atrás de uma cobertura: a parede deve deter o tiro. Em área aberta, confirme os projéteis da escopeta, dano crítico, número no atacante e seta direcional na vítima.
+3. Consuma um kit de cada tipo e verifique a reposição após 18 segundos. Elimine o outro jogador duas vezes sem morrer: confirme a sequência, **Kills** e **Deaths**, respawn e proteção temporária.
+4. Encerre a rodada por tempo ou por 20 eliminações. Confira o pódio, bloqueio de disparos no intervalo e reinício do placar. Em uma experiência de teste com API habilitada, reconecte após salvar e confira os totais.
