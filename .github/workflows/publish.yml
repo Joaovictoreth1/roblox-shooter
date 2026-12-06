@@ -53,5 +53,11 @@ jobs:
           ROBLOX_UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID || secrets.ROBLOX_UNIVERSE_ID }}
           ROBLOX_PLACE_ID: ${{ vars.ROBLOX_PLACE_ID || secrets.ROBLOX_PLACE_ID }}
         run: |
-          curl --fail --silent --show-error --max-time 120 +            --request POST +            --header "x-api-key: $ROBLOX_API_KEY" +            --header "Content-Type: application/xml" +            --data-binary @shooter.rbxlx +            --output "$RUNNER_TEMP/roblox-publish.json" +            "https://apis.roblox.com/universes/v1/${ROBLOX_UNIVERSE_ID}/places/${ROBLOX_PLACE_ID}/versions?versionType=Published"
+          curl --fail --silent --show-error --max-time 120 \
+            --request POST \
+            --header "x-api-key: $ROBLOX_API_KEY" \
+            --header "Content-Type: application/xml" \
+            --data-binary @shooter.rbxlx \
+            --output "$RUNNER_TEMP/roblox-publish.json" \
+            "https://apis.roblox.com/universes/v1/${ROBLOX_UNIVERSE_ID}/places/${ROBLOX_PLACE_ID}/versions?versionType=Published"
           jq -r '"Versão publicada: \(.versionNumber)"' "$RUNNER_TEMP/roblox-publish.json"
