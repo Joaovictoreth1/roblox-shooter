@@ -75,6 +75,64 @@ function Map.build()
 		Enum.Material.Neon
 	)
 
+	for x = -1, 1, 2 do
+		for z = -1, 1, 2 do
+			block(arena, "Plataforma", Vector3.new(16, 1, 14), Vector3.new(52 * x, 14, 24 * z), concrete)
+			local ramp =
+				block(arena, "Rampa", Vector3.new(10, 1, 22), Vector3.new(52 * x, 9.55, 8 * z), concrete)
+			ramp.CFrame *= CFrame.Angles(math.rad(-24 * z), 0, 0)
+			block(arena, "Guarda", Vector3.new(16, 3, 1), Vector3.new(52 * x, 16, 30 * z), concrete)
+			block(
+				arena,
+				"Luz da plataforma",
+				Vector3.new(16, 0.2, 1),
+				Vector3.new(52 * x, 17.6, 30 * z),
+				teal,
+				Enum.Material.Neon
+			)
+			block(arena, "Barricada", Vector3.new(6, 3, 12), Vector3.new(11 * x, 6.5, 51 * z), concrete)
+		end
+	end
+
+	local pickups = {}
+	for side = -1, 1, 2 do
+		for _, spec in ipairs({
+			{
+				kind = "Health",
+				title = "+ VIDA",
+				color = Color3.fromRGB(95, 255, 134),
+				position = Vector3.new(side * 28, 7, 0),
+			},
+			{ kind = "Ammo", title = "MUNIÇÃO", color = orange, position = Vector3.new(0, 7, side * 26) },
+		}) do
+			local pad = block(
+				arena,
+				spec.kind,
+				Vector3.new(3.6, 3, 3.6),
+				spec.position,
+				spec.color,
+				Enum.Material.Neon
+			)
+			pad.CanCollide = false
+			pad.CanQuery = false
+			local sign = Instance.new("BillboardGui")
+			sign.Size = UDim2.fromOffset(100, 25)
+			sign.StudsOffset = Vector3.new(0, 2.6, 0)
+			sign.MaxDistance = 42
+			sign.Parent = pad
+			local title = Instance.new("TextLabel")
+			title.BackgroundTransparency = 1
+			title.Font = Enum.Font.GothamBold
+			title.Size = UDim2.fromScale(1, 1)
+			title.Text = spec.title
+			title.TextColor3 = spec.color
+			title.TextSize = 14
+			title.TextStrokeTransparency = 0.25
+			title.Parent = sign
+			table.insert(pickups, { part = pad, kind = spec.kind, sign = sign })
+		end
+	end
+
 	local spawns = {}
 	for _, position in ipairs({
 		Vector3.new(-56, 5.5, -56),
@@ -98,7 +156,7 @@ function Map.build()
 		spawn.Parent = arena
 		table.insert(spawns, spawn)
 	end
-	return spawns
+	return spawns, pickups
 end
 
 return Map

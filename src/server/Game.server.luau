@@ -13,7 +13,7 @@ local random = Random.new()
 local sessions = {}
 
 Players.CharacterAutoLoads = false
-local spawns = Map.build()
+local spawns, pickups = Map.build()
 local rounds = Rounds.new(shared)
 
 local remote = Instance.new("RemoteEvent")
@@ -143,31 +143,46 @@ local function applySpread(direction, degrees)
 	).Unit
 end
 
-local function dealDamage(attacker, result, config)
-	local part = result.Instance
+local function collectHit(part, config, hits)
 	local targetCharacter = part:FindFirstAncestorOfClass("Model")
 	while targetCharacter and not targetCharacter:FindFirstChildOfClass("Humanoid") do
 		targetCharacter = targetCharacter:FindFirstAncestorOfClass("Model")
 	end
 	local target = targetCharacter and Players:GetPlayerFromCharacter(targetCharacter)
-	local targetSession = target and sessions[target]
 	local humanoid = targetCharacter and targetCharacter:FindFirstChildOfClass("Humanoid")
-	if not targetSession or target == attacker or not humanoid or humanoid.Health <= 0 then
+	if not target or not sessions[target] or not humanoid or humanoid.Health <= 0 then
 		return
 	end
 
 	local critical = part == targetCharacter:FindFirstChild("Head")
-	local before = humanoid.Health
-	humanoid:TakeDamage(config.Damage * (if critical then config.HeadshotMultiplier else 1))
-	if humanoid.Health >= before then
-		return
+	local hit = hits[target]
+	if not hit then
+		hit = { humanoid = humanoid, character = targetCharacter, damage = 0, critical = false }
+		hits[target] = hit
 	end
-	remote:FireClient(attacker, "Hit", critical)
-	if humanoid.Health <= 0 then
-		targetSession.countedDeath = targetCharacter
-		rounds:addDeath(target)
-		remote:FireAllClients("Elimination", attacker.Name, target.Name)
-		rounds:addKill(attacker)
+	hit.damage += config.Damage * (if critical then config.HeadshotMultiplier else 1)
+	hit.critical = hit.critical or critical
+end
+
+local function dealDamage(attacker, origin, hits)
+	for target, hit in pairs(hits) do
+		if not rounds:isActive() then
+			break
+		end
+		local humanoid = hit.humanoid
+		local before = humanoid.Health
+		humanoid:TakeDamage(hit.damage)
+		local damage = before - humanoid.Health
+		if damage > 0 then
+			remote:FireClient(attacker, "Hit", hit.critical, damage)
+			remote:FireClient(target, "Damage", origin)
+			if humanoid.Health <= 0 then
+				sessions[target].countedDeath = hit.character
+				rounds:addDeath(target)
+				local streak = rounds:addKill(attacker)
+				remote:FireAllClients("Elimination", attacker.Name, target.Name, streak)
+			end
+		end
 	end
 end
 
@@ -198,26 +213,106 @@ local function fire(player, character, session, tool, state, direction)
 	tool:SetAttribute("Ammo", state.ammo)
 
 	local origin = head.Position
-	local ray = applySpread(direction.Unit, config.Spread) * config.Range
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character }
-	local result = Workspace:Raycast(origin, ray, params)
-	local destination = if result then result.Position else origin + ray
-	remote:FireAllClients("Shot", origin, destination, config.Color)
-	if result and (destination - origin).Magnitude <= config.Range then
-		dealDamage(player, result, config)
+	local paths, hits = {}, {}
+	direction = direction.Unit
+	for _ = 1, config.Pellets or 1 do
+		local ray = applySpread(direction, config.Spread) * config.Range
+		local result = Workspace:Raycast(origin, ray, params)
+		local destination = if result then result.Position else origin + ray
+		table.insert(paths, { destination, result ~= nil })
+		if result and (destination - origin).Magnitude <= config.Range then
+			collectHit(result.Instance, config, hits)
+		end
 	end
+	local muzzle = tool.Handle.Position + direction * (config.Size.Z * 0.5)
+	remote:FireAllClients("Shot", muzzle, paths, tool:GetAttribute("WeaponId"))
+	dealDamage(player, origin, hits)
+end
+
+local function bindPickup(pickup)
+	local pad = pickup.part
+	local available = true
+	pad.Touched:Connect(function(part)
+		if not available or not rounds:isActive() then
+			return
+		end
+		local character = part:FindFirstAncestorOfClass("Model")
+		local player = character and Players:GetPlayerFromCharacter(character)
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local session = player and sessions[player]
+		if
+			not session
+			or not humanoid
+			or humanoid.Health <= 0
+			or not root
+			or not ((root.Position - pad.Position).Magnitude <= 5)
+		then
+			return
+		end
+		if pickup.kind == "Health" then
+			if humanoid.Health >= humanoid.MaxHealth then
+				return
+			end
+			humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + 40)
+		else
+			local tool = character:FindFirstChildOfClass("Tool")
+			local state = tool and session.weapons[tool]
+			if not state or state.reloading or state.ammo >= state.config.Magazine then
+				return
+			end
+			state.ammo = state.config.Magazine
+			tool:SetAttribute("Ammo", state.ammo)
+		end
+		available = false
+		pad.Transparency = 1
+		pickup.sign.Enabled = false
+		task.delay(18, function()
+			pad.Transparency = 0
+			pickup.sign.Enabled = true
+			available = true
+		end)
+	end)
+end
+
+for _, pickup in ipairs(pickups) do
+	bindPickup(pickup)
 end
 
 remote.OnServerEvent:Connect(function(player, action, requestedTool, direction)
-	if action ~= "Fire" and action ~= "Reload" then
+	if action ~= "Fire" and action ~= "Reload" and action ~= "Equip" then
 		return
 	end
 	local session = sessions[player]
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not session or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	if action == "Equip" then
+		local now = os.clock()
+		if now < (session.nextEquip or 0) then
+			return
+		end
+		local id = if typeof(requestedTool) == "number"
+				and requestedTool >= 1
+				and requestedTool <= #weapons.Loadout
+			then weapons.Loadout[requestedTool]
+			else nil
+		local backpack = player:FindFirstChildOfClass("Backpack")
+		if not id or not backpack then
+			return
+		end
+		for tool in pairs(session.weapons) do
+			if tool.Parent == backpack and tool:GetAttribute("WeaponId") == id then
+				session.nextEquip = now + 0.08
+				humanoid:EquipTool(tool)
+				break
+			end
+		end
 		return
 	end
 	local tool = character:FindFirstChildOfClass("Tool")
@@ -238,6 +333,7 @@ Players.PlayerRemoving:Connect(function(player)
 	if session then
 		session.weapons = {}
 		sessions[player] = nil
+		rounds:removePlayer(player)
 	end
 end)
 for _, player in ipairs(Players:GetPlayers()) do

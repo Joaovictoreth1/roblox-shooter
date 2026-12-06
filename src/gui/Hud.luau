@@ -53,7 +53,7 @@ function Hud.create(playerGui)
 	screen.DisplayOrder = 10
 	screen.Parent = playerGui
 
-	local roundPanel = panel(screen, 250, 72, 0.5, 0, 0, 58)
+	local roundPanel = panel(screen, 250, 87, 0.5, 0, 0, 58)
 	local center = Enum.TextXAlignment.Center
 	label(
 		roundPanel,
@@ -66,6 +66,27 @@ function Hud.create(playerGui)
 	)
 	local round = label(roundPanel, "", 24, white, UDim2.fromOffset(0, 24), UDim2.new(1, 0, 0, 26), center)
 	local result = label(roundPanel, "", 12, muted, UDim2.fromOffset(8, 50), UDim2.new(1, -16, 0, 15), center)
+	local totals = label(roundPanel, "", 11, muted, UDim2.fromOffset(8, 66), UDim2.new(1, -16, 0, 15), center)
+
+	local podium = panel(screen, 292, 150, 0.5, 0, 0.5, 0)
+	podium.Visible = false
+	podium.ZIndex = 3
+	local heading =
+		label(podium, "TOP 3 DA RODADA", 18, teal, UDim2.fromOffset(16, 12), UDim2.new(1, -32, 0, 24))
+	heading.ZIndex = 4
+	local rows = {}
+	for place = 1, 3 do
+		local line = label(
+			podium,
+			"",
+			14,
+			white,
+			UDim2.fromOffset(16, 39 + 31 * (place - 1)),
+			UDim2.new(1, -32, 0, 28)
+		)
+		line.ZIndex = 4
+		rows[place] = line
+	end
 
 	local healthPanel = panel(screen, 144, 58, 0, 16, 1, -22)
 	local health = label(healthPanel, "VIDA", 14, white, UDim2.fromOffset(12, 7), UDim2.new(1, -24, 0, 23))
@@ -76,7 +97,7 @@ function Hud.create(playerGui)
 	local weapon = label(ammoPanel, "SEM ARMA", 13, teal, UDim2.fromOffset(12, 8), UDim2.new(1, -24, 0, 17))
 	local ammo = label(ammoPanel, "—", 21, white, UDim2.fromOffset(12, 28), UDim2.new(1, -24, 0, 30))
 
-	local feed = frame(screen, UDim2.fromOffset(250, 100), UDim2.new(1, -16, 0, 142), dark)
+	local feed = frame(screen, UDim2.fromOffset(300, 100), UDim2.new(1, -16, 0, 154), dark)
 	feed.AnchorPoint = Vector2.new(1, 0)
 	feed.BackgroundTransparency = 1
 	local layout = Instance.new("UIListLayout")
@@ -102,6 +123,25 @@ function Hud.create(playerGui)
 	local hit = frame(reticle, UDim2.fromOffset(0, 0), UDim2.fromOffset(0, 0), dark)
 	hit.BackgroundTransparency = 1
 	hit.Visible = false
+	local damageNumber = label(hit, "", 18, white, UDim2.fromOffset(14, -43), UDim2.fromOffset(66, 24))
+	damageNumber.TextStrokeTransparency = 0.15
+	local scope = frame(reticle, UDim2.fromOffset(136, 136), UDim2.fromOffset(0, 0), dark)
+	scope.BackgroundTransparency = 1
+	scope.AnchorPoint = Vector2.new(0.5, 0.5)
+	scope.Visible = false
+	local scopeCorner = Instance.new("UICorner")
+	scopeCorner.CornerRadius = UDim.new(1, 0)
+	scopeCorner.Parent = scope
+	local scopeStroke = Instance.new("UIStroke")
+	scopeStroke.Color = teal
+	scopeStroke.Transparency = 0.35
+	scopeStroke.Parent = scope
+
+	local direction =
+		label(screen, "▲", 25, Color3.fromRGB(255, 85, 103), UDim2.new(), UDim2.fromOffset(32, 32), center)
+	direction.AnchorPoint = Vector2.new(0.5, 0.5)
+	direction.TextStrokeTransparency = 0.2
+	direction.Visible = false
 	local markers = {}
 	for x = -1, 1, 2 do
 		for y = -1, 1, 2 do
@@ -113,34 +153,66 @@ function Hud.create(playerGui)
 	end
 
 	local hitId = 0
+	local directionId = 0
 	local entries = {}
 	local order = 0
 	return {
 		round = round,
 		result = result,
+		totals = totals,
 		health = health,
 		healthFill = healthFill,
 		weapon = weapon,
 		ammo = ammo,
 		reticle = reticle,
-		showHit = function(critical)
+		scope = scope,
+		showSummary = function(ranking)
+			podium.Visible = ranking ~= nil
+			for place, line in ipairs(rows) do
+				local entry = ranking and ranking[place]
+				line.Text = if entry
+					then string.format(
+						"%02d   %s   ·   %d E / %d M",
+						place,
+						entry.name,
+						entry.kills,
+						entry.deaths
+					)
+					else string.format("%02d   —", place)
+			end
+		end,
+		showDirection = function(angle)
+			directionId += 1
+			local current = directionId
+			direction.Position = UDim2.new(0.5, 78 * math.sin(angle), 0.5, -78 * math.cos(angle))
+			direction.Rotation = math.deg(angle)
+			direction.Visible = true
+			task.delay(0.55, function()
+				if current == directionId then
+					direction.Visible = false
+				end
+			end)
+		end,
+		showHit = function(critical, damage)
 			hitId += 1
 			local current = hitId
+			damageNumber.Text = tostring(math.round(damage))
+			damageNumber.TextColor3 = if critical then orange else white
 			for _, marker in ipairs(markers) do
 				marker.BackgroundColor3 = if critical then orange else teal
 			end
 			hit.Visible = true
-			task.delay(0.2, function()
+			task.delay(0.32, function()
 				if current == hitId then
 					hit.Visible = false
 				end
 			end)
 		end,
-		addElimination = function(attacker, target)
+		addElimination = function(attacker, target, streak)
 			order += 1
 			local item = label(
 				feed,
-				attacker .. "  >  " .. target,
+				attacker .. "  >  " .. target .. (if streak >= 2 then "  •  x" .. tostring(streak) else ""),
 				14,
 				white,
 				UDim2.fromOffset(0, 0),
