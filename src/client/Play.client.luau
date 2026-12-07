@@ -24,10 +24,11 @@ local selectedSlot = 0
 local nextShot = 0
 local firstPerson = true
 local initialMinZoom = player.CameraMinZoomDistance
+local initialMaxZoom = player.CameraMaxZoomDistance
 local function updateCameraMode()
-	player.CameraMinZoomDistance = if firstPerson
-		then initialMinZoom
-		else math.min(6, player.CameraMaxZoomDistance)
+	local maxZoom = if firstPerson then initialMaxZoom else math.min(10, initialMaxZoom)
+	player.CameraMaxZoomDistance = maxZoom
+	player.CameraMinZoomDistance = if firstPerson then initialMinZoom else math.min(6, maxZoom)
 	player.CameraMode = if firstPerson then Enum.CameraMode.LockFirstPerson else Enum.CameraMode.Classic
 end
 

@@ -13,6 +13,7 @@ local leftKick = false
 local kickedCamera
 local baseFrame
 local kickedFrame
+local hiddenParts = {}
 
 local function blend(rate, dt)
 	return 1 - math.exp(-rate * dt)
@@ -38,7 +39,36 @@ function CameraFeel.resetRecoil()
 	recoil = Vector2.zero
 end
 
-RunService:BindToRenderStep("ArenaCameraRestore", Enum.RenderPriority.Camera.Value - 1, restoreRecoil)
+RunService:BindToRenderStep("ArenaCameraRestore", Enum.RenderPriority.Camera.Value - 1, function()
+	restoreRecoil()
+	for part, transparency in pairs(hiddenParts) do
+		if part.Parent then
+			part.LocalTransparencyModifier = transparency
+		end
+	end
+	table.clear(hiddenParts)
+end)
+
+local function avoidAvatarClipping(camera, humanoid)
+	local character = humanoid.Parent
+	local head = character and character:FindFirstChild("Head")
+	if not head then
+		return 0
+	end
+	local distance = (camera.CFrame.Position - head.Position).Magnitude
+	local clearance = math.clamp((distance - 1.75) / 2.25, 0, 1)
+	local fade = math.clamp((3.25 - distance) / 1.5, 0, 1)
+	if fade > 0 then
+		for _, part in ipairs(character:GetDescendants()) do
+			if part:IsA("BasePart") and not part:FindFirstAncestorOfClass("Tool") then
+				local transparency = part.LocalTransparencyModifier
+				hiddenParts[part] = transparency
+				part.LocalTransparencyModifier = math.max(transparency, fade)
+			end
+		end
+	end
+	return clearance
+end
 
 function CameraFeel.update(dt, humanoid, shoulder, scopeFov, desktop)
 	local camera = Workspace.CurrentCamera
@@ -77,7 +107,8 @@ function CameraFeel.update(dt, humanoid, shoulder, scopeFov, desktop)
 	end
 	shoulderHumanoid = humanoid
 	if humanoid then
-		local offset = if shoulder then Vector3.new(1.9, 0.6, 0) else Vector3.zero
+		local clearance = if shoulder and camera then avoidAvatarClipping(camera, humanoid) else 0
+		local offset = Vector3.new(1.9, 0.6, 0) * clearance
 		humanoid.CameraOffset = humanoid.CameraOffset:Lerp(offset, blend(14, dt))
 	end
 	if shoulder and desktop then
