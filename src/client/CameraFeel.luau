@@ -7,6 +7,7 @@ local scopedCamera
 local normalFov
 local normalSensitivity
 local shoulderHumanoid
+local shoulderOffset = Vector3.zero
 local mouseLocked = false
 local recoil = Vector2.zero
 local leftKick = false
@@ -41,6 +42,12 @@ end
 
 RunService:BindToRenderStep("ArenaCameraRestore", Enum.RenderPriority.Camera.Value - 1, function()
 	restoreRecoil()
+	local camera = Workspace.CurrentCamera
+	local root = shoulderHumanoid and shoulderHumanoid.RootPart
+	if camera and root then
+		local offset = camera.CFrame.RightVector * shoulderOffset.X + Vector3.yAxis * shoulderOffset.Y
+		shoulderHumanoid.CameraOffset = root.CFrame:VectorToObjectSpace(offset)
+	end
 	for part, transparency in pairs(hiddenParts) do
 		if part.Parent then
 			part.LocalTransparencyModifier = transparency
@@ -102,14 +109,17 @@ function CameraFeel.update(dt, humanoid, shoulder, scopeFov, desktop)
 		normalSensitivity = nil
 	end
 
-	if shoulderHumanoid and shoulderHumanoid ~= humanoid then
-		shoulderHumanoid.CameraOffset = Vector3.zero
+	if shoulderHumanoid ~= humanoid then
+		if shoulderHumanoid then
+			shoulderHumanoid.CameraOffset = Vector3.zero
+		end
+		shoulderHumanoid = humanoid
+		shoulderOffset = Vector3.zero
 	end
-	shoulderHumanoid = humanoid
 	if humanoid then
 		local clearance = if shoulder and camera then avoidAvatarClipping(camera, humanoid) else 0
 		local offset = Vector3.new(1.9, 0.6, 0) * clearance
-		humanoid.CameraOffset = humanoid.CameraOffset:Lerp(offset, blend(14, dt))
+		shoulderOffset = shoulderOffset:Lerp(offset, blend(14, dt))
 	end
 	if shoulder and desktop then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
