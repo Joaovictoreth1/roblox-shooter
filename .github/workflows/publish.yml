@@ -1,0 +1,63 @@
+name: Publicar Arena Neon no Roblox
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arena-neon-publish
+  cancel-in-progress: false
+
+jobs:
+  configuration:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - name: Verificar configuração de publicação
+        id: check
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID || secrets.ROBLOX_UNIVERSE_ID }}
+          ROBLOX_PLACE_ID: ${{ vars.ROBLOX_PLACE_ID || secrets.ROBLOX_PLACE_ID }}
+        run: |
+          if [[ -z "$ROBLOX_API_KEY" ]]; then
+            echo "::notice::Publicação ignorada: ROBLOX_API_KEY ainda não está configurada."
+          elif [[ ! "$ROBLOX_UNIVERSE_ID" =~ ^[0-9]+$ || ! "$ROBLOX_PLACE_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Configure ROBLOX_UNIVERSE_ID e ROBLOX_PLACE_ID com identificadores numéricos."
+            exit 1
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: configuration
+    if: needs.configuration.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gerar place
+        run: |
+          mkdir -p "$RUNNER_TEMP/arena-tools"
+          curl -fsSL https://github.com/rojo-rbx/rojo/releases/download/v7.6.1/rojo-7.6.1-linux-x86_64.zip -o "$RUNNER_TEMP/rojo.zip"
+          unzip -q "$RUNNER_TEMP/rojo.zip" -d "$RUNNER_TEMP/arena-tools"
+          "$RUNNER_TEMP/arena-tools/rojo" build -o shooter.rbxlx
+      - name: Publicar no Roblox Open Cloud
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID || secrets.ROBLOX_UNIVERSE_ID }}
+          ROBLOX_PLACE_ID: ${{ vars.ROBLOX_PLACE_ID || secrets.ROBLOX_PLACE_ID }}
+        run: |
+          curl --fail --silent --show-error --max-time 120 \
+            --request POST \
+            --header "x-api-key: $ROBLOX_API_KEY" \
+            --header "Content-Type: application/xml" \
+            --data-binary @shooter.rbxlx \
+            --output "$RUNNER_TEMP/roblox-publish.json" \
+            "https://apis.roblox.com/universes/v1/${ROBLOX_UNIVERSE_ID}/places/${ROBLOX_PLACE_ID}/versions?versionType=Published"
+          jq -r '"Versão publicada: \(.versionNumber)"' "$RUNNER_TEMP/roblox-publish.json"
