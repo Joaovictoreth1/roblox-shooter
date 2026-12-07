@@ -31,13 +31,13 @@ Use **Play** para conferir mapa, controles e HUD sozinho. Para jogar contra outr
 | 1 / 2 / 3 / 4 | Selecionar rifle, pistola, escopeta ou sniper |
 | Clique esquerdo | Atirar (segure para disparo contínuo com o rifle) |
 | R | Recarregar a arma equipada |
-| V | Alternar entre primeira e terceira pessoa |
-| Segurar botão direito | Ativar o zoom com a sniper; em terceira pessoa, o botão direito também gira a câmera |
+| V | Alternar entre primeira pessoa e câmera de ombro com mira central |
+| Segurar botão direito | Ativar o zoom e reduzir a sensibilidade da mira com a sniper |
 | Tab | Mostrar ou ocultar o placar padrão do Roblox |
 
 No celular, use os botões **TIRO**, **RECARGA**, **ARMA** e **ZOOM**. **ARMA** alterna pelas quatro opções; segure **ZOOM** com a sniper equipada.
 
-A escopeta lança oito projéteis por disparo; a sniper causa mais dano e tem baixa cadência. Acertos na cabeça causam mais dano. Acerte um jogador para ver o dano aplicado, e fique de olho na seta vermelha que indica a origem do dano recebido. Eliminações sem morrer exibem a sequência no feed. Suba pelas rampas para acessar as plataformas; colete kits verdes para recuperar até 40 pontos de vida e kits laranja para completar a munição da arma equipada. Ambos reaparecem após 18 segundos. A munição não tem reserva limitada: recarregar também enche o carregador. Durante o intervalo, você pode se movimentar e recarregar, mas não atirar nem coletar kits.
+A escopeta lança oito projéteis por disparo; a sniper causa mais dano e tem baixa cadência. Acertos na cabeça causam mais dano. Acerte um jogador para ver o dano aplicado, e fique de olho na seta vermelha que indica a origem do dano recebido. Eliminações sem morrer exibem a sequência no feed. Suba pelas rampas para acessar as plataformas; colete kits verdes para recuperar até 40 pontos de vida e kits laranja para completar de uma vez os carregadores das armas que não estão recarregando. Ambos reaparecem após 18 segundos. A munição não tem reserva limitada: recarregar também enche o carregador da arma selecionada. Durante o intervalo, você pode se movimentar e recarregar, mas não atirar nem coletar kits.
 
 ## Estrutura
 
@@ -62,7 +62,8 @@ stylua --check src
 
 No teste do Studio com dois clientes:
 
-1. Equipe as quatro armas e confira zoom, recarga, clarão, sons, rastros e impactos. Na emulação de celular, teste os quatro botões e o pulo padrão.
-2. Atire em um jogador atrás de uma cobertura: a parede deve deter o tiro. Em área aberta, confirme os projéteis da escopeta, dano crítico, número no atacante e seta direcional na vítima.
-3. Consuma um kit de cada tipo e verifique a reposição após 18 segundos. Elimine o outro jogador duas vezes sem morrer: confirme a sequência, **Kills** e **Deaths**, respawn e proteção temporária.
-4. Encerre a rodada por tempo ou por 20 eliminações. Confira o pódio, bloqueio de disparos no intervalo e reinício do placar. Em uma experiência de teste com API habilitada, reconecte após salvar e confira os totais.
+1. Confirme o rifle já equipado ao nascer. Alterne as quatro armas e confira o slot ativo, a barra de recarga e as diferenças entre recuo, sons e silhuetas. Na emulação de celular, teste os quatro botões e o pulo padrão.
+2. Use **V** perto de uma parede e confira se o avatar não esconde a mira, a rolagem não afasta muito a câmera e a sniper entra e sai do zoom suavemente. Nos dois clientes, confirme o clarão no cano, os rastros sem efeitos duplicados e o alinhamento da arma em terceira pessoa.
+3. Atire em um jogador atrás de uma cobertura: a parede deve deter o tiro. Em área aberta, confirme os projéteis da escopeta, dano crítico, número no atacante e seta direcional na vítima. Percorra as rotas laterais e verifique se os dois setores e seus obstáculos são fáceis de distinguir.
+4. Consuma um kit de vida e confira o aviso. Gaste munição em duas armas, colete o kit laranja e confira que as duas foram recarregadas. Verifique a reposição dos kits após 18 segundos. Elimine o outro jogador duas vezes sem morrer: confirme o aviso individual e a sequência no feed, sem sobreposição com o placar, além de **Kills**, **Deaths**, respawn longe do adversário e proteção temporária.
+5. Encerre a rodada por tempo ou por 20 eliminações. Confira o pódio, bloqueio de disparos no intervalo e reinício do placar. Em uma experiência de teste com API habilitada, reconecte após salvar e confira os totais.
