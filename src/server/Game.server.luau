@@ -57,7 +57,39 @@ local function equipLoadout(player, session, character)
 		local tool, state = makeWeapon(id)
 		session.weapons[tool] = state
 		tool.Parent = backpack
+		if id == weapons.Loadout[1] then
+			humanoid:EquipTool(tool)
+		end
 	end
+end
+
+local function chooseSpawn(player)
+	local opponents = {}
+	for other in pairs(sessions) do
+		local character = other ~= player and other.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = humanoid and humanoid.Health > 0 and humanoid.RootPart
+		if root then
+			table.insert(opponents, root.Position)
+		end
+	end
+
+	local start = random:NextInteger(1, #spawns)
+	local bestSpawn = spawns[start]
+	local bestDistance = -1
+	for offset = 0, #spawns - 1 do
+		local spawn = spawns[(start + offset - 1) % #spawns + 1]
+		local nearest = math.huge
+		for _, position in ipairs(opponents) do
+			local delta = position - spawn.Position
+			nearest = math.min(nearest, delta:Dot(delta))
+		end
+		if nearest > bestDistance then
+			bestSpawn = spawn
+			bestDistance = nearest
+		end
+	end
+	return bestSpawn
 end
 
 local function spawnPlayer(player)
@@ -68,7 +100,7 @@ local function spawnPlayer(player)
 	session.weapons = {}
 	session.nextShot = 0
 	session.countedDeath = nil
-	player.RespawnLocation = spawns[random:NextInteger(1, #spawns)]
+	player.RespawnLocation = chooseSpawn(player)
 	player:LoadCharacterAsync()
 	if player.Character and sessions[player] == session then
 		equipLoadout(player, session, player.Character)
