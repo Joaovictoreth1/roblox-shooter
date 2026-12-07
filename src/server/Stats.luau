@@ -1,5 +1,7 @@
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 
+local RECENT_BATCH_LIMIT = 20
 local Stats = {}
 local store
 local profiles = {}
@@ -60,6 +62,26 @@ function Stats.increment(player, field)
 	end
 end
 
+local function applyBatch(current, batch)
+	local recent = if type(current) == "table" and type(current.recentBatchIds) == "table"
+		then current.recentBatchIds
+		else {}
+	if table.find(recent, batch.id) then
+		return current
+	end
+
+	local ids = {}
+	for index = math.max(1, #recent - RECENT_BATCH_LIMIT + 2), #recent do
+		table.insert(ids, recent[index])
+	end
+	table.insert(ids, batch.id)
+	return {
+		kills = total(current, "kills") + batch.kills,
+		deaths = total(current, "deaths") + batch.deaths,
+		recentBatchIds = ids,
+	}
+end
+
 local function save(player, profile, deadline)
 	while profile.busy and deadline and os.clock() < deadline do
 		task.wait(0.1)
@@ -67,24 +89,27 @@ local function save(player, profile, deadline)
 	if profile.busy or profiles[player] ~= profile then
 		return
 	end
-	local kills, deaths = profile.pendingKills, profile.pendingDeaths
-	if kills == 0 and deaths == 0 then
-		return
+	local batch = profile.batch
+	if not batch then
+		local kills, deaths = profile.pendingKills, profile.pendingDeaths
+		if kills == 0 and deaths == 0 then
+			return
+		end
+		batch = { id = HttpService:GenerateGUID(false), kills = kills, deaths = deaths }
+		profile.batch = batch
 	end
 	profile.busy = true
 	local ok, data = pcall(function()
 		return getStore():UpdateAsync("u_" .. player.UserId, function(current)
-			return {
-				kills = total(current, "kills") + kills,
-				deaths = total(current, "deaths") + deaths,
-			}
+			return applyBatch(current, batch)
 		end)
 	end)
 	if ok then
 		profile.kills = total(data, "kills")
 		profile.deaths = total(data, "deaths")
-		profile.pendingKills -= kills
-		profile.pendingDeaths -= deaths
+		profile.pendingKills -= batch.kills
+		profile.pendingDeaths -= batch.deaths
+		profile.batch = nil
 		if player.Parent then
 			publish(player, profile)
 		end
@@ -92,13 +117,22 @@ local function save(player, profile, deadline)
 		reportUnavailable()
 	end
 	profile.busy = false
+	return ok
+end
+
+local function flush(player, profile, deadline)
+	while os.clock() < deadline do
+		if not save(player, profile, deadline) then
+			return
+		end
+	end
 end
 
 function Stats.removePlayer(player)
 	local profile = profiles[player]
 	if profile then
 		profile.leaving = true
-		save(player, profile, os.clock() + 10)
+		flush(player, profile, os.clock() + 10)
 		if not profile.busy and profile.pendingKills == 0 and profile.pendingDeaths == 0 then
 			profiles[player] = nil
 		end
@@ -130,7 +164,7 @@ function Stats.run()
 		for player, profile in pairs(profiles) do
 			remaining += 1
 			task.spawn(function()
-				save(player, profile, deadline)
+				flush(player, profile, deadline)
 				remaining -= 1
 			end)
 		end
