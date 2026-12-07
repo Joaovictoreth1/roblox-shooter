@@ -27,7 +27,7 @@ local function makeWeapon(id)
 	tool.CanBeDropped = false
 	tool:SetAttribute("WeaponId", id)
 	tool:SetAttribute("Ammo", config.Magazine)
-	tool:SetAttribute("Reloading", false)
+	tool:SetAttribute("ReloadEndsAt", 0)
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
@@ -155,7 +155,7 @@ local function reload(session, tool, state)
 		return
 	end
 	state.reloading = true
-	tool:SetAttribute("Reloading", true)
+	tool:SetAttribute("ReloadEndsAt", Workspace:GetServerTimeNow() + state.config.ReloadTime)
 	task.delay(state.config.ReloadTime, function()
 		if session.weapons[tool] ~= state or tool.Parent == nil then
 			return
@@ -163,7 +163,7 @@ local function reload(session, tool, state)
 		state.ammo = state.config.Magazine
 		state.reloading = false
 		tool:SetAttribute("Ammo", state.ammo)
-		tool:SetAttribute("Reloading", false)
+		tool:SetAttribute("ReloadEndsAt", 0)
 	end)
 end
 
@@ -289,21 +289,27 @@ local function bindPickup(pickup)
 		then
 			return
 		end
+		local restored = 0
 		if pickup.kind == "Health" then
 			if humanoid.Health >= humanoid.MaxHealth then
 				return
 			end
-			humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + 40)
+			restored = math.min(40, humanoid.MaxHealth - humanoid.Health)
+			humanoid.Health += restored
 		else
-			local tool = character:FindFirstChildOfClass("Tool")
-			local state = tool and session.weapons[tool]
-			if not state or state.reloading or state.ammo >= state.config.Magazine then
+			for tool, state in pairs(session.weapons) do
+				if not state.reloading and state.ammo < state.config.Magazine then
+					restored += state.config.Magazine - state.ammo
+					state.ammo = state.config.Magazine
+					tool:SetAttribute("Ammo", state.ammo)
+				end
+			end
+			if restored == 0 then
 				return
 			end
-			state.ammo = state.config.Magazine
-			tool:SetAttribute("Ammo", state.ammo)
 		end
 		available = false
+		remote:FireClient(player, "Pickup", pickup.kind, restored)
 		pad.Transparency = 1
 		pickup.sign.Enabled = false
 		task.delay(18, function()

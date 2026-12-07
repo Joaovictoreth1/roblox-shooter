@@ -13,7 +13,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 local shared = ReplicatedStorage:WaitForChild("Arena")
 local weapons = require(shared:WaitForChild("Weapons"))
 local remote = shared:WaitForChild("Combat")
-local hud = require(playerGui:WaitForChild("ArenaGui"):WaitForChild("Hud")).create(playerGui)
+local hud = require(playerGui:WaitForChild("ArenaGui"):WaitForChild("Hud")).create(playerGui, weapons)
 local cameraFeel = require(script.Parent.CameraFeel)
 local effects = require(script.Parent.Effects)
 
@@ -33,6 +33,7 @@ end
 
 updateCameraMode()
 StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
+StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 
 local function equipped()
 	local character = player.Character
@@ -51,7 +52,7 @@ local function fire(tool, config, character)
 		or not head
 		or now < nextShot
 		or shared:GetAttribute("RoundPhase") ~= "Active"
-		or tool:GetAttribute("Reloading")
+		or (tool:GetAttribute("ReloadEndsAt") or 0) > 0
 		or (tool:GetAttribute("Ammo") or 0) <= 0
 	then
 		return
@@ -100,6 +101,11 @@ remote.OnClientEvent:Connect(function(action, a, b, c, d)
 		end
 	elseif action == "Elimination" then
 		hud.addElimination(a, b, c)
+		if a == player.Name then
+			hud.showElimination(b, c)
+		end
+	elseif action == "Pickup" then
+		hud.showPickup(a, b)
 	end
 end)
 
@@ -178,27 +184,27 @@ local function touchAction(name, title, position, handler, ...)
 	ContextActionService:SetPosition(name, position)
 end
 
-touchAction("ArenaFire", "TIRO", UDim2.new(1, -160, 1, -145), function(state)
+touchAction("ArenaFire", "TIRO", UDim2.new(1, -160, 1, -201), function(state)
 	if state == Enum.UserInputState.Begin then
 		beginFire()
 	elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
 		firing = false
 	end
 end, Enum.KeyCode.ButtonR2)
-touchAction("ArenaReload", "RECARGA", UDim2.new(1, -152, 1, -78), function(state)
+touchAction("ArenaReload", "RECARGA", UDim2.new(1, -152, 1, -134), function(state)
 	local tool, config = equipped()
 	if state == Enum.UserInputState.Begin and config then
 		remote:FireServer("Reload", tool)
 	end
 end, Enum.KeyCode.R, Enum.KeyCode.ButtonX)
-touchAction("ArenaNext", "ARMA", UDim2.new(1, -221, 1, -112), function(state)
+touchAction("ArenaNext", "ARMA", UDim2.new(1, -221, 1, -168), function(state)
 	if state == Enum.UserInputState.Begin then
 		local tool = equipped()
 		local actualSlot = tool and table.find(weapons.Loadout, tool:GetAttribute("WeaponId"))
 		selectSlot((actualSlot or selectedSlot) % #weapons.Loadout + 1)
 	end
 end, Enum.KeyCode.ButtonY)
-touchAction("ArenaScope", "ZOOM", UDim2.new(1, -92, 1, -184), function(state)
+touchAction("ArenaScope", "ZOOM", UDim2.new(1, -92, 1, -240), function(state)
 	if state == Enum.UserInputState.Begin then
 		aimingDownSight = true
 	elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
@@ -247,6 +253,12 @@ RunService:BindToRenderStep("ArenaReticle", Enum.RenderPriority.Camera.Value + 1
 	cameraFeel.update(dt, humanoid, aiming and not firstPerson, scopeFov, desktop)
 	hud.scope.Visible = scoped
 	hud.reticle.Visible = aiming
+	local reloadEndsAt = if tool then tool:GetAttribute("ReloadEndsAt") or 0 else 0
+	hud.showReload(
+		if config and reloadEndsAt > 0
+			then math.clamp(1 - (reloadEndsAt - Workspace:GetServerTimeNow()) / config.ReloadTime, 0, 1)
+			else nil
+	)
 	UserInputService.MouseIconEnabled = not aiming
 	if aiming then
 		if firing and config.Automatic then
@@ -266,7 +278,8 @@ while true do
 	hud.healthFill.Size =
 		UDim2.fromScale(if maxHealth > 0 then math.clamp(health / maxHealth, 0, 1) else 0, 1)
 	hud.weapon.Text = if config then string.upper(config.Name) else "SEM ARMA"
-	local reloading = config ~= nil and tool:GetAttribute("Reloading")
+	hud.showLoadout(tool and tool:GetAttribute("WeaponId"))
+	local reloading = config ~= nil and (tool:GetAttribute("ReloadEndsAt") or 0) > 0
 	hud.ammo.TextSize = if reloading then 13 else 21
 	hud.ammo.Text = if not config
 		then "—"

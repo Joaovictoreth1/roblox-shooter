@@ -1,3 +1,5 @@
+local UserInputService = game:GetService("UserInputService")
+
 local Hud = {}
 local dark = Color3.fromRGB(15, 20, 32)
 local edge = Color3.fromRGB(47, 66, 84)
@@ -5,6 +7,7 @@ local white = Color3.fromRGB(240, 249, 255)
 local muted = Color3.fromRGB(176, 197, 219)
 local teal = Color3.fromRGB(80, 242, 222)
 local orange = Color3.fromRGB(255, 159, 91)
+local green = Color3.fromRGB(95, 255, 134)
 
 local function frame(parent, size, position, color)
 	local item = Instance.new("Frame")
@@ -44,7 +47,7 @@ local function label(parent, content, size, color, position, bounds, align)
 	return item
 end
 
-function Hud.create(playerGui)
+function Hud.create(playerGui, weapons)
 	local screen = Instance.new("ScreenGui")
 	screen.Name = "ArenaHUD"
 	screen.IgnoreGuiInset = true
@@ -96,10 +99,58 @@ function Hud.create(playerGui)
 	local ammoPanel = panel(screen, 148, 70, 1, -16, 1, -22)
 	local weapon = label(ammoPanel, "SEM ARMA", 13, teal, UDim2.fromOffset(12, 8), UDim2.new(1, -24, 0, 17))
 	local ammo = label(ammoPanel, "—", 21, white, UDim2.fromOffset(12, 28), UDim2.new(1, -24, 0, 30))
+	local reloadBar = frame(ammoPanel, UDim2.new(1, -24, 0, 3), UDim2.fromOffset(12, 60), edge)
+	local reloadFill = frame(reloadBar, UDim2.fromScale(0, 1), UDim2.fromOffset(0, 0), orange)
+	reloadBar.Visible = false
 
-	local feed = frame(screen, UDim2.fromOffset(300, 100), UDim2.new(1, -16, 0, 154), dark)
-	feed.AnchorPoint = Vector2.new(1, 0)
+	local slotStrip = panel(screen, 284, 36, 0.5, 0, 1, -96)
+	local slots = {}
+	for slot, id in ipairs(weapons.Loadout) do
+		local config = weapons.Definitions[id]
+		local card =
+			frame(slotStrip, UDim2.fromOffset(66, 26), UDim2.fromOffset(5 + (slot - 1) * 69, 5), edge)
+		local text = label(
+			card,
+			string.format("%d %s", slot, string.upper(config.Name:match("^%S+"))),
+			10,
+			white,
+			UDim2.fromScale(0, 0),
+			UDim2.fromScale(1, 1),
+			center
+		)
+		slots[id] = { card = card, text = text, color = config.Color }
+	end
+
+	local notices = frame(screen, UDim2.fromOffset(268, 51), UDim2.fromScale(0.5, 0.68), dark)
+	notices.AnchorPoint = Vector2.new(0.5, 0.68)
+	notices.BackgroundTransparency = 1
+	local elimination = label(notices, "", 15, teal, UDim2.fromOffset(0, 0), UDim2.new(1, 0, 0, 25), center)
+	local pickup = label(notices, "", 13, green, UDim2.fromOffset(0, 25), UDim2.new(1, 0, 0, 23), center)
+	elimination.TextStrokeTransparency = 0.2
+	pickup.TextStrokeTransparency = 0.2
+	local toastVersions = {}
+	local function showToast(item, text)
+		local version = (toastVersions[item] or 0) + 1
+		toastVersions[item] = version
+		item.Text = text
+		task.delay(1.8, function()
+			if toastVersions[item] == version then
+				item.Text = ""
+			end
+		end)
+	end
+
+	local feed = frame(screen, UDim2.fromOffset(280, 100), UDim2.fromOffset(16, 154), dark)
 	feed.BackgroundTransparency = 1
+
+	local function layoutForInput()
+		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		slotStrip.Position = if touch then UDim2.new(0.5, 0, 0, 150) else UDim2.new(0.5, 0, 1, -96)
+		slotStrip.AnchorPoint = Vector2.new(0.5, if touch then 0 else 1)
+		feed.Position = UDim2.fromOffset(16, if touch then 194 else 154)
+	end
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layoutForInput)
+	layoutForInput()
 	local layout = Instance.new("UIListLayout")
 	layout.Padding = UDim.new(0, 3)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
@@ -156,6 +207,7 @@ function Hud.create(playerGui)
 	local directionId = 0
 	local entries = {}
 	local order = 0
+	local activeWeapon
 	return {
 		round = round,
 		result = result,
@@ -166,6 +218,34 @@ function Hud.create(playerGui)
 		ammo = ammo,
 		reticle = reticle,
 		scope = scope,
+		showLoadout = function(weaponId)
+			if activeWeapon == weaponId then
+				return
+			end
+			activeWeapon = weaponId
+			for id, slot in pairs(slots) do
+				local equipped = id == weaponId
+				slot.card.BackgroundColor3 = if equipped then slot.color else edge
+				slot.text.TextColor3 = if equipped then dark else white
+			end
+		end,
+		showReload = function(progress)
+			reloadBar.Visible = progress ~= nil
+			if progress then
+				reloadFill.Size = UDim2.fromScale(progress, 1)
+			end
+		end,
+		showPickup = function(kind, amount)
+			pickup.TextColor3 = if kind == "Health" then green else orange
+			showToast(
+				pickup,
+				string.format("+%d %s", math.ceil(amount), if kind == "Health" then "VIDA" else "MUNIÇÃO")
+			)
+		end,
+		showElimination = function(target, streak)
+			local suffix = if streak > 1 then string.format("  ·  SEQUÊNCIA ×%d", streak) else ""
+			showToast(elimination, "ELIMINOU " .. target .. suffix)
+		end,
 		showSummary = function(ranking)
 			podium.Visible = ranking ~= nil
 			for place, line in ipairs(rows) do
@@ -216,8 +296,7 @@ function Hud.create(playerGui)
 				14,
 				white,
 				UDim2.fromOffset(0, 0),
-				UDim2.new(1, 0, 0, 20),
-				Enum.TextXAlignment.Right
+				UDim2.new(1, 0, 0, 20)
 			)
 			item.TextStrokeTransparency = 0.25
 			item.LayoutOrder = -order
