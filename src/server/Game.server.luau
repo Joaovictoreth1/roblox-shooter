@@ -4,8 +4,10 @@ local Workspace = game:GetService("Workspace")
 
 local shared = ReplicatedStorage:WaitForChild("Arena")
 local weapons = require(shared.Weapons)
+local pointMuzzle = require(shared.WeaponPose)
 local Map = require(script.Parent.Map)
 local Rounds = require(script.Parent.Rounds)
+local makeWeaponModel = require(script.Parent.WeaponModel)
 
 local RESPAWN_TIME = 3
 local SPAWN_PROTECTION = 2
@@ -25,24 +27,12 @@ local function makeWeapon(id)
 	local tool = Instance.new("Tool")
 	tool.Name = config.Name
 	tool.CanBeDropped = false
+	tool.Grip = CFrame.identity
 	tool:SetAttribute("WeaponId", id)
 	tool:SetAttribute("Ammo", config.Magazine)
 	tool:SetAttribute("ReloadEndsAt", 0)
 
-	local handle = Instance.new("Part")
-	handle.Name = "Handle"
-	handle.Size = config.Size
-	handle.Color = config.Color
-	handle.Material = Enum.Material.Neon
-	handle.CanCollide = false
-	handle.CanTouch = false
-	handle.CanQuery = false
-	handle.Massless = true
-	handle.Parent = tool
-	local muzzle = Instance.new("Attachment")
-	muzzle.Name = "Muzzle"
-	muzzle.Position = Vector3.new(0, 0, -config.Size.Z * 0.5)
-	muzzle.Parent = handle
+	makeWeaponModel(tool, config)
 	return tool, { config = config, ammo = config.Magazine, nextShot = 0, reloading = false }
 end
 
@@ -263,8 +253,15 @@ local function fire(player, character, session, tool, state, direction)
 			collectHit(result.Instance, config, hits)
 		end
 	end
-	local muzzle = tool.Handle.Muzzle.WorldPosition
-	remote:FireAllClients("Shot", muzzle, paths, tool:GetAttribute("WeaponId"), player.UserId)
+	local visualTarget = paths[1][1]
+	if config.Pellets then
+		local result = Workspace:Raycast(origin, direction * config.Range, params)
+		visualTarget = if result then result.Position else origin + direction * config.Range
+	end
+	local muzzle, facing = pointMuzzle(tool, character, visualTarget, direction)
+	if muzzle then
+		remote:FireAllClients("Shot", muzzle, paths, tool:GetAttribute("WeaponId"), player.UserId, facing)
+	end
 	dealDamage(player, origin, hits)
 end
 

@@ -12,6 +12,7 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local shared = ReplicatedStorage:WaitForChild("Arena")
 local weapons = require(shared:WaitForChild("Weapons"))
+local pointMuzzle = require(shared:WaitForChild("WeaponPose"))
 local remote = shared:WaitForChild("Combat")
 local hud = require(playerGui:WaitForChild("ArenaGui"):WaitForChild("Hud")).create(playerGui, weapons)
 local cameraFeel = require(script.Parent.CameraFeel)
@@ -44,6 +45,18 @@ local function equipped()
 	return tool, id and weapons.Definitions[id], humanoid, character
 end
 
+local aimParams = RaycastParams.new()
+aimParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local function aimTarget(camera, character, range)
+	local point = camera.ViewportSize / 2
+	local cursorRay = camera:ViewportPointToRay(point.X, point.Y)
+	local viewRay = cursorRay.Direction * range
+	aimParams.FilterDescendantsInstances = { character }
+	local hit = Workspace:Raycast(cursorRay.Origin, viewRay, aimParams)
+	return if hit then hit.Position else cursorRay.Origin + viewRay, cursorRay.Direction
+end
+
 local function fire(tool, config, character)
 	local camera = Workspace.CurrentCamera
 	local head = character:FindFirstChild("Head")
@@ -59,35 +72,28 @@ local function fire(tool, config, character)
 		return
 	end
 
-	local point = camera.ViewportSize / 2
-	local cursorRay = camera:ViewportPointToRay(point.X, point.Y)
-	local viewRay = cursorRay.Direction * config.Range
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { character }
-	local hit = Workspace:Raycast(cursorRay.Origin, viewRay, params)
-	local target = if hit then hit.Position else cursorRay.Origin + viewRay
+	local target, viewDirection = aimTarget(camera, character, config.Range)
 	local aim = target - head.Position
-	local direction = if aim:Dot(cursorRay.Direction) > 0.01 then aim.Unit else cursorRay.Direction
+	local direction = if aim:Dot(viewDirection) > 0.01 then aim.Unit else viewDirection
 
 	nextShot = now + config.FireInterval
-	local handle = tool:FindFirstChild("Handle")
-	local muzzle = handle and handle:FindFirstChild("Muzzle")
+	local muzzle = pointMuzzle(tool, character, target, direction)
 	if muzzle then
-		effects.drawMuzzle(muzzle.WorldPosition, config, weapons.Audio)
+		effects.drawMuzzle(muzzle, config, weapons.Audio)
 	end
 	cameraFeel.kick(config, scoped)
 	remote:FireServer("Fire", tool, direction)
+	return true
 end
 
-remote.OnClientEvent:Connect(function(action, a, b, c, d)
+remote.OnClientEvent:Connect(function(action, a, b, c, d, e)
 	if action == "Shot" then
 		local config = weapons.Definitions[c]
 		if config then
 			if d ~= player.UserId then
 				effects.drawMuzzle(a, config, weapons.Audio)
 			end
-			effects.drawPaths(a, b, config, weapons.Audio)
+			effects.drawPaths(a, b, e, config, weapons.Audio)
 		end
 	elseif action == "Hit" then
 		hud.showHit(a, b)
@@ -262,8 +268,10 @@ RunService:BindToRenderStep("ArenaReticle", Enum.RenderPriority.Camera.Value + 1
 	)
 	UserInputService.MouseIconEnabled = not aiming
 	if aiming then
-		if firing and config.Automatic then
-			fire(tool, config, character)
+		local shot = firing and config.Automatic and fire(tool, config, character)
+		if not shot and not firstPerson then
+			local target, direction = aimTarget(camera, character, config.Range)
+			pointMuzzle(tool, character, target, direction)
 		end
 	elseif inputBlocked then
 		firing = false

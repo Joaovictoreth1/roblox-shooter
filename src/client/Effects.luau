@@ -52,12 +52,13 @@ local function drawMuzzle(origin, config, audio)
 	Debris:AddItem(flash, 1)
 end
 
-local function drawPaths(origin, paths, config, audio)
+local function drawPaths(origin, paths, facing, config, audio)
 	local playedImpact = false
 	for _, path in ipairs(paths) do
 		local destination, impacted = path[1], path[2]
-		local distance = (destination - origin).Magnitude
-		if distance > 0.05 then
+		local delta = destination - origin
+		local distance = delta.Magnitude
+		if delta:Dot(facing) > 0.05 then
 			local tracer =
 				part("Tracer", config.Color, Vector3.new(0.07, 0.07, distance), (origin + destination) / 2)
 			tracer.CFrame = CFrame.lookAt(tracer.Position, destination)
