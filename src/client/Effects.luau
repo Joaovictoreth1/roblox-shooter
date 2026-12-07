@@ -1,4 +1,5 @@
 local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local effects = Instance.new("Folder")
@@ -31,21 +32,27 @@ local function sound(parent, id, pitch, volume)
 	audio:Play()
 end
 
-return function(origin, paths, config, audio)
-	local flash = part("MuzzleFlash", config.Color, Vector3.one * 0.72, origin)
+local function drawMuzzle(origin, config, audio)
+	local flash = part("MuzzleFlash", config.Color, Vector3.one * config.Flash, origin)
 	flash.Shape = Enum.PartType.Ball
 	local light = Instance.new("PointLight")
 	light.Color = config.Color
 	light.Range = 9
 	light.Brightness = 3
 	light.Parent = flash
-	sound(flash, config.ShotSound or audio.Shot, config.Pitch or 1, 0.45)
-	task.delay(0.06, function()
+	local report = config.Report
+	sound(flash, config.ShotSound or audio.Shot, report.Pitch, report.Volume)
+	if report.Pulse then
+		sound(flash, audio.Impact, report.PulsePitch, report.Pulse)
+	end
+	task.delay(0.045, function()
 		flash.Transparency = 1
 		light.Enabled = false
 	end)
 	Debris:AddItem(flash, 1)
+end
 
+local function drawPaths(origin, paths, config, audio)
 	local playedImpact = false
 	for _, path in ipairs(paths) do
 		local destination, impacted = path[1], path[2]
@@ -54,7 +61,8 @@ return function(origin, paths, config, audio)
 			local tracer =
 				part("Tracer", config.Color, Vector3.new(0.07, 0.07, distance), (origin + destination) / 2)
 			tracer.CFrame = CFrame.lookAt(tracer.Position, destination)
-			Debris:AddItem(tracer, 0.065)
+			TweenService:Create(tracer, TweenInfo.new(0.09), { Transparency = 1 }):Play()
+			Debris:AddItem(tracer, 0.1)
 		end
 		if impacted then
 			local impact = part("Impact", config.Color, Vector3.one * 0.42, destination)
@@ -70,3 +78,5 @@ return function(origin, paths, config, audio)
 		end
 	end
 end
+
+return { drawMuzzle = drawMuzzle, drawPaths = drawPaths }

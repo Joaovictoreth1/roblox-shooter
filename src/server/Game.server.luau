@@ -39,6 +39,10 @@ local function makeWeapon(id)
 	handle.CanQuery = false
 	handle.Massless = true
 	handle.Parent = tool
+	local muzzle = Instance.new("Attachment")
+	muzzle.Name = "Muzzle"
+	muzzle.Position = Vector3.new(0, 0, -config.Size.Z * 0.5)
+	muzzle.Parent = handle
 	return tool, { config = config, ammo = config.Magazine, nextShot = 0, reloading = false }
 end
 
@@ -259,8 +263,8 @@ local function fire(player, character, session, tool, state, direction)
 			collectHit(result.Instance, config, hits)
 		end
 	end
-	local muzzle = tool.Handle.Position + direction * (config.Size.Z * 0.5)
-	remote:FireAllClients("Shot", muzzle, paths, tool:GetAttribute("WeaponId"))
+	local muzzle = tool.Handle.Muzzle.WorldPosition
+	remote:FireAllClients("Shot", muzzle, paths, tool:GetAttribute("WeaponId"), player.UserId)
 	dealDamage(player, origin, hits)
 end
 

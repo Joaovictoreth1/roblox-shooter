@@ -14,13 +14,12 @@ local shared = ReplicatedStorage:WaitForChild("Arena")
 local weapons = require(shared:WaitForChild("Weapons"))
 local remote = shared:WaitForChild("Combat")
 local hud = require(playerGui:WaitForChild("ArenaGui"):WaitForChild("Hud")).create(playerGui)
-local drawShot = require(script.Parent.Effects)
+local cameraFeel = require(script.Parent.CameraFeel)
+local effects = require(script.Parent.Effects)
 
 local firing = false
 local aimingDownSight = false
 local scoped = false
-local scopedCamera
-local previousFov
 local selectedSlot = 0
 local nextShot = 0
 local firstPerson = true
@@ -43,10 +42,6 @@ local function equipped()
 	return tool, id and weapons.Definitions[id], humanoid, character
 end
 
-local function aimPosition(camera)
-	return if firstPerson or scoped then camera.ViewportSize / 2 else UserInputService:GetMouseLocation()
-end
-
 local function fire(tool, config, character)
 	local camera = Workspace.CurrentCamera
 	local head = character:FindFirstChild("Head")
@@ -62,7 +57,7 @@ local function fire(tool, config, character)
 		return
 	end
 
-	local point = aimPosition(camera)
+	local point = camera.ViewportSize / 2
 	local cursorRay = camera:ViewportPointToRay(point.X, point.Y)
 	local viewRay = cursorRay.Direction * config.Range
 	local params = RaycastParams.new()
@@ -74,14 +69,23 @@ local function fire(tool, config, character)
 	local direction = if aim:Dot(cursorRay.Direction) > 0.01 then aim.Unit else cursorRay.Direction
 
 	nextShot = now + config.FireInterval
+	local handle = tool:FindFirstChild("Handle")
+	local muzzle = handle and handle:FindFirstChild("Muzzle")
+	if muzzle then
+		effects.drawMuzzle(muzzle.WorldPosition, config, weapons.Audio)
+	end
+	cameraFeel.kick(config, scoped)
 	remote:FireServer("Fire", tool, direction)
 end
 
-remote.OnClientEvent:Connect(function(action, a, b, c)
+remote.OnClientEvent:Connect(function(action, a, b, c, d)
 	if action == "Shot" then
 		local config = weapons.Definitions[c]
 		if config then
-			drawShot(a, b, config, weapons.Audio)
+			if d ~= player.UserId then
+				effects.drawMuzzle(a, config, weapons.Audio)
+			end
+			effects.drawPaths(a, b, config, weapons.Audio)
 		end
 	elseif action == "Hit" then
 		hud.showHit(a, b)
@@ -139,6 +143,7 @@ UserInputService.WindowFocusReleased:Connect(function()
 	aimingDownSight = false
 end)
 player.CharacterAdded:Connect(function()
+	cameraFeel.resetRecoil()
 	firing = false
 	aimingDownSight = false
 	selectedSlot = 0
@@ -231,27 +236,19 @@ local function updateRound()
 	)
 end
 
-RunService:BindToRenderStep("ArenaReticle", Enum.RenderPriority.Camera.Value + 1, function()
-	local tool, config, _, character = equipped()
+RunService:BindToRenderStep("ArenaReticle", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	local tool, config, humanoid, character = equipped()
 	local camera = Workspace.CurrentCamera
 	local inputBlocked = blocked()
 	local aiming = config ~= nil and camera ~= nil and not inputBlocked
-	scoped = aiming and aimingDownSight and config.ScopeFov ~= nil
-	if scopedCamera and (not scoped or scopedCamera ~= camera) then
-		scopedCamera.FieldOfView = previousFov
-		scopedCamera = nil
-	end
-	if scoped and not scopedCamera then
-		scopedCamera = camera
-		previousFov = camera.FieldOfView
-		camera.FieldOfView = config.ScopeFov
-	end
+	local scopeFov = if aiming and aimingDownSight then config.ScopeFov else nil
+	scoped = scopeFov ~= nil
+	local desktop = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+	cameraFeel.update(dt, humanoid, aiming and not firstPerson, scopeFov, desktop)
 	hud.scope.Visible = scoped
 	hud.reticle.Visible = aiming
 	UserInputService.MouseIconEnabled = not aiming
 	if aiming then
-		local point = aimPosition(camera)
-		hud.reticle.Position = UDim2.fromOffset(point.X, point.Y)
 		if firing and config.Automatic then
 			fire(tool, config, character)
 		end
