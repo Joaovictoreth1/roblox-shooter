@@ -66,6 +66,7 @@ local function fire(tool, config, character)
 		or not head
 		or now < nextShot
 		or shared:GetAttribute("RoundPhase") ~= "Active"
+		or Workspace:GetServerTimeNow() >= (shared:GetAttribute("RoundEndsAt") or 0)
 		or (tool:GetAttribute("ReloadEndsAt") or 0) > 0
 		or (tool:GetAttribute("Ammo") or 0) <= 0
 	then
